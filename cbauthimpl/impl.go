@@ -1160,6 +1160,17 @@ type userBuckets struct {
 	domain  string
 }
 
+// cacheableDomain reports whether results for users of this domain can be
+// cached. LDAP, JWT and SAML users all use the external domain. ns_server
+// re-reads LDAP group membership periodically, but that does not change
+// permissionsVersion. A cached LDAP result would therefore never expire.
+// JWT and SAML users carry groups and roles in extras, which can differ
+// between requests. So results for external users cannot be cached by user
+// and domain alone.
+func cacheableDomain(domain string) bool {
+	return domain != "external"
+}
+
 func GetUserBuckets(s *Svc, user, domain, extras string) ([]string, error) {
 	var bucketAndPerms = []string{}
 
@@ -1177,15 +1188,19 @@ func GetUserBuckets(s *Svc, user, domain, extras string) ([]string, error) {
 		audit:        true,
 	}
 
-	cacheSize := db.cacheConfig.UserBktsCacheSize
-	if cacheSize == 0 {
-		cacheSize = defaultUserBktsCacheSize
-	}
+	var cacheParams *CacheParams
 
-	cacheParams := &CacheParams{
-		cache: &s.userBktsCache,
-		key:   userBuckets{db.permissionsVersion, user, domain},
-		size:  cacheSize,
+	if cacheableDomain(domain) {
+		cacheSize := db.cacheConfig.UserBktsCacheSize
+		if cacheSize == 0 {
+			cacheSize = defaultUserBktsCacheSize
+		}
+
+		cacheParams = &CacheParams{
+			cache: &s.userBktsCache,
+			key:   userBuckets{db.permissionsVersion, user, domain},
+			size:  cacheSize,
+		}
 	}
 
 	val, err := handleGetRequest(s, db, reqParams, cacheParams)
@@ -1223,9 +1238,7 @@ func checkPermission(s *Svc, user, domain, extras, permission string, audit bool
 
 	var cacheParams *CacheParams
 
-	if domain == "external" {
-		cacheParams = nil
-	} else {
+	if cacheableDomain(domain) {
 		cacheSize := db.cacheConfig.UpCacheSize
 		if cacheSize == 0 {
 			cacheSize = defaultUpCacheSize
