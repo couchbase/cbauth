@@ -267,7 +267,7 @@ func (rt *testingRoundTripper) bucketsRoundTrip(req *http.Request) (res *http.Re
 	}
 
 	buckets := rt.info.bucketsMap[key]
-	if !rt.disableSerialChecks {
+	if !rt.disableSerialChecks && key.domain != "external" {
 		rt.info.bucketsHit[key] = true
 	}
 
@@ -599,7 +599,7 @@ func initTestHandleGetRequestParams(info *GetReqTestInfo) {
 
 func getRequestBuckets(rt *testingRoundTripper, a *authImpl, user, domain string) {
 	key := ReqKey{user: user, domain: domain}
-	cacheMiss := !rt.info.bucketsHit[key]
+	cacheMiss := !rt.info.bucketsHit[key] || domain == "external"
 	testStr := fmt.Sprintf("GetUserBuckets(%s %s)", user, domain)
 
 	rt.resetTripped()
